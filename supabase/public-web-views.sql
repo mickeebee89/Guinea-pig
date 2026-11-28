@@ -96,7 +96,12 @@ where tc.is_active is true;
 -- `level` from this view, and the anon reads degrade to an empty list rather
 -- than throwing (lib/stylists.ts), so the sub-second window while the view is
 -- absent costs nothing.
--- FILE-OWNS: public_stylists 0034
+-- FILE-OWNS: public_stylists 0122
+-- ANON-CALLS: public.bio_is_publishable(uuid) via p.id
+--   Two overloads exist and only this one is reachable by anon (0122). The
+--   text overload is a banned-word oracle and is revoked from everybody but
+--   postgres. check-anon-view-grants.mjs reads this line AND checks the body
+--   still calls it that way, so changing one without the other fails.
 --
 -- THIS FILE IS THE LIVING DEFINITION, and the direction matters. 0034 created
 -- the view (drop + create, to remove status_text) and every change since has
@@ -104,6 +109,29 @@ where tc.is_active is true;
 -- run until this file has been re-run, and 0064 swapped the bio predicate to
 -- bio_is_publishable. Going back to 0034's text would restore banner_url and
 -- the predicate anon cannot execute -- which is item 131, reinstated.
+--
+-- ⚠️ 0122 BROKE THAT CONVENTION, AND THIS NOTE IS THE REPAIR. 0122 repointed
+-- the bio predicate in the DATABASE, from bio_is_publishable(p.bio) to
+-- bio_is_publishable(p.id), by rewriting the view from its own live definition
+-- rather than from this file -- so for a few hours this "living definition"
+-- described a view that no longer existed. It has now been brought forward by
+-- hand, which is what the convention asks for.
+--
+-- ⚠️ THE MARKER MOVED 0034 -> 0122, AND IT HAD TO. check-handrun-drift
+-- compares a FILE-OWNS marker against every migration that defines the same
+-- object, and until 0122 no migration defined this view at all -- 0064 changed
+-- only the FUNCTION, and the view change was pasted in here by hand, which is
+-- why the marker could sit at 0034 and still be honest. 0122 is the first
+-- migration to define public_stylists since 0034, so the moment it applied,
+-- the check went red with exactly the right complaint: "a marker pointing at
+-- an older migration is WORSE than no marker, because it reads as checked."
+--
+-- The 28 Nov hand-run sweep looked for two hazards -- a FUNCTION a later
+-- migration redefined, and a GRANT a later migration revoked -- and reported
+-- nearby-models-any.sql as the only file with either. That was true when it
+-- ran. It would not have caught this one, because a view is neither; the
+-- repo's own check does cover views and is what caught it here. Worth knowing
+-- which of the two found it: the tooling, not the reading.
 create or replace view public.public_stylists
 with (security_barrier = true) as
 select
@@ -241,7 +269,28 @@ where p.is_published is true
   -- The sentence form is still what the dashboard's websiteBlockers reads, and
   -- the wrapper is `bio_publish_problem(x) is null` and nothing else — so the
   -- view and the page that explains the view cannot drift apart.
-  and public.bio_is_publishable(p.bio)
+  --
+  -- ⚠️⚠️ p.id, NOT p.bio, SINCE 0122 — AND THIS LINE IS WHY THIS FILE HAD TO
+  -- CHANGE RATHER THAN JUST THE DATABASE. The text overload is a BANNED-WORD
+  -- ORACLE: the caller supplies arbitrary text, so
+  --     bio_is_publishable(<clean bio>)                 -> true
+  --     bio_is_publishable(<same bio> || ' ' || <word>)  -> false
+  -- tells any caller whether <word> is on the list, one word at a time. 0064
+  -- granted the text form to anon on purpose and recorded that it "leaks no
+  -- more than the view already does" -- which is nearly true and the gap is
+  -- the whole problem: the VIEW's boolean is about a bio that exists, the
+  -- FUNCTION's is about anything you care to type. 0122 added an overload
+  -- taking a provider_id and reading that shop's STORED bio, repointed this
+  -- view at it, and revoked the text form from public, anon AND authenticated
+  -- (signing up is free, so members-only would have moved the oracle behind a
+  -- form rather than shutting it).
+  --
+  -- ⚠️ SO RE-RUNNING AN OLDER COPY OF THIS FILE IS ITEM 131 AGAIN, by a new
+  -- route. `bio_is_publishable(p.bio)` is now a privilege anon does not hold,
+  -- so the view would die on "permission denied" on every public read and all
+  -- six treatment pages would show an empty state while stylists qualified --
+  -- exactly what 0064 was written to stop.
+  and public.bio_is_publishable(p.id)
   and cardinality(cats.categories) >= 1
 
   -- Seed data is still live (launch blocker #75). Seeded accounts use the
