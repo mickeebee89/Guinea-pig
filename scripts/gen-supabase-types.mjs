@@ -3,7 +3,24 @@
  * a copy where each app can import it. Audit item 84.
  *
  *   npx supabase login            # once, browser flow
- *   node scripts/gen-supabase-types.mjs
+ *   node scripts/gen-supabase-types.mjs --applied <version>
+ *
+ * ── OR WITH THE TYPES ALREADY IN HAND ───────────────────────────────────
+ *
+ *   node scripts/gen-supabase-types.mjs --applied <version> --from types.ts
+ *
+ * ⚠️ WHY A SECOND SOURCE EXISTS, 28 Nov 2026. The CLI route needs an
+ * INTERACTIVE browser login, which an agent working through the Supabase MCP
+ * connector cannot do — and that connector can generate the same types
+ * directly. Until this flag existed, the whole repo half of a migration could
+ * be written, checked and pushed, and `check-types-freshness` would still sit
+ * red waiting on a human to run one command.
+ *
+ * ⚠️ AND IT CHANGES NOTHING ELSE, DELIBERATELY. The stamping, the validation
+ * of --applied against the folder, the header and the three destinations are
+ * untouched and shared. The flag swaps ONE step: where the text comes from.
+ * Writing the three files by hand instead would have put the stamp logic in
+ * two places, and the stamp is the entire freshness mechanism.
  *
  * ── WHY THIS EXISTS ─────────────────────────────────────────────────────
  * Every call to the database from every app is an unchecked string today:
@@ -38,7 +55,7 @@
  */
 
 import { execSync } from 'node:child_process'
-import { readdirSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 const PROJECT_REF = 'ptluekkhiopowuyvkgnd'
@@ -133,29 +150,48 @@ if (stamp < newestFile) {
   console.log('The types will describe the database WITHOUT them, which is correct.')
 }
 
-console.log(`\nGenerating types for ${PROJECT_REF}…`)
-console.log('If this asks you to log in: npx supabase login\n')
+/** `--from <file>`: use types already generated, instead of calling the CLI. */
+function typesFromFile() {
+  const argv = process.argv.slice(2)
+  const i = argv.findIndex(a => a === '--from' || a.startsWith('--from='))
+  if (i < 0) return null
+  const path = argv[i].includes('=') ? argv[i].split('=')[1] : argv[i + 1]
+  if (!path) {
+    console.error('\n--from needs a file path.\n')
+    process.exit(1)
+  }
+  return { path, text: readFileSync(path, 'utf8') }
+}
 
 let types
-try {
-  // execSync, not execFileSync with `shell: true`. Node deprecated that
-  // combination (DEP0190) because an argument array plus a shell means the
-  // shell re-parses arguments that were meant to be passed literally. The
-  // shell is needed on Windows, where `npx` is a .cmd and cannot be spawned
-  // directly, so the honest form is a command string.
-  //
-  // Nothing interpolated here comes from outside this file: PROJECT_REF is a
-  // constant above. If that ever stops being true, this must go back to
-  // execFileSync with a real executable and no shell.
-  types = execSync(
-    `npx supabase gen types typescript --project-id ${PROJECT_REF}`,
-    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
-  )
-} catch (e) {
-  console.error('\nCould not generate types.')
-  console.error('Usually this is not being logged in: run `npx supabase login` and try again.')
-  console.error(String(e?.stderr ?? e?.message ?? e).split('\n').slice(0, 5).join('\n'))
-  process.exit(1)
+const supplied = typesFromFile()
+
+if (supplied) {
+  console.log(`\nUsing types from ${supplied.path} (the CLI was not called).`)
+  types = supplied.text
+} else {
+  console.log(`\nGenerating types for ${PROJECT_REF}…`)
+  console.log('If this asks you to log in: npx supabase login\n')
+  try {
+    // execSync, not execFileSync with `shell: true`. Node deprecated that
+    // combination (DEP0190) because an argument array plus a shell means the
+    // shell re-parses arguments that were meant to be passed literally. The
+    // shell is needed on Windows, where `npx` is a .cmd and cannot be spawned
+    // directly, so the honest form is a command string.
+    //
+    // Nothing interpolated here comes from outside this file: PROJECT_REF is a
+    // constant above. If that ever stops being true, this must go back to
+    // execFileSync with a real executable and no shell.
+    types = execSync(
+      `npx supabase gen types typescript --project-id ${PROJECT_REF}`,
+      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
+    )
+  } catch (e) {
+    console.error('\nCould not generate types.')
+    console.error('Usually this is not being logged in: run `npx supabase login` and try again.')
+    console.error(String(e?.stderr ?? e?.message ?? e).split('\n').slice(0, 5).join('\n'))
+    process.exit(1)
+  }
 }
 
 if (!types.includes('export type Database')) {

@@ -27,6 +27,53 @@ _This file is read automatically at the start of every Claude Code session. It h
 - **Recurring trap — stale Metro bundles mask fixes.** After ANY mobile change, reload with `npx expo start -c --dev-client` before concluding a fix failed. Never declare a fix broken off a stale bundle.
 - Prefer **plan mode** for anything non-trivial: investigate the repo read-only, show me the plan, let me approve, then build.
 
+## Who does what — Claude Code and the chat Claude (28 Nov 2026)
+
+**Micky is not a relay, and that is the point of this section.** Until now a
+change meant: chat writes a prompt, Micky pastes it into Code, Code reports,
+Micky pastes the report back. Four hops per step, all of them his. He asked for
+that to stop. Small technical decisions get settled between the two Claudes;
+only things that change **what users see** — copy, pricing, what gets emailed,
+what appears on a page or a profile — go to him.
+
+**The chat Claude now has its own hands.** A Supabase MCP connector (SQL and
+migrations, applied directly) and its own clone of this repo through GitHub,
+which it commits and pushes to `main` from. It does not need Code to place a
+file, run a repo check, or push.
+
+**So the split is by capability, not by seniority:**
+
+| | |
+|---|---|
+| **Either, whoever has it in hand** | migrations and all SQL, repo files, the `scripts/check-*` suite that needs no key, commits and pushes to `main` |
+| **Code only — needs this machine or an interactive login** | `npx supabase login`; `npx expo start -c --dev-client`; `npx supabase functions deploy`; anything reading `SUPABASE_SERVICE_ROLE_KEY` (`check-queries`, `migration-status`); `next build` against local `node_modules` |
+
+⚠️ **DO NOT ASK MICKY TO RUN SOMETHING EITHER OF YOU CAN RUN.** That was
+already a rule in this file for Code alone; it now covers handing him output to
+carry somewhere else, which is the same failure wearing a different hat.
+
+⚠️ **AND DO NOT BOTH BUILD THE SAME MIGRATION.** On 27 Nov the chat Claude
+applied an 0118 directly through the connector while Code was independently
+writing its own 0118 from the same brief. Two files, one number. Code's was the
+better-written of the two and had to be discarded anyway, because the applied
+one wins and Code's guard block — correctly — refused to run against a database
+whose predicate had already been widened. The existing rule was *do not give a
+prompt while pending SQL could change it*; the inverse now holds too: **do not
+start work the other one is already doing.** Whoever picks a migration number
+says so before writing it.
+
+⚠️ **TYPES NO LONGER NEED A HUMAN.** `gen-supabase-types.mjs` took the Supabase
+CLI's interactive login as its only source, so the whole repo half of a change
+could be written, checked and pushed with `check-types-freshness` still red,
+waiting on one command from Micky. It now also accepts
+`--from <file>`, which the connector can fill:
+
+    node scripts/gen-supabase-types.mjs --applied <version> --from types.ts
+
+The stamping, the `--applied` validation and the three destinations are shared
+by both routes. Only the source of the text differs.
+
+
 ## Stack & paths
 
 - **⚠️ MOBILE IS MOTHBALLED — WEB ONLY (6 Oct 2026).** React Native / Expo

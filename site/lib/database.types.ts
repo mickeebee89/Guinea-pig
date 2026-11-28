@@ -1,8 +1,8 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
 //
 // Written by scripts/gen-supabase-types.mjs from the live database.
-// TYPES_STAMP: 0121
-// TYPES_FILES_AT_GEN: 0121
+// TYPES_STAMP: 0122
+// TYPES_FILES_AT_GEN: 0122
 //
 // TYPES_STAMP is the migration the DATABASE was at when these were generated,
 // stated by whoever ran it (--applied). TYPES_FILES_AT_GEN is the newest
@@ -2702,7 +2702,9 @@ export type Database = {
       }
       banned_word_hit: { Args: { p_text: string }; Returns: string }
       banned_words_check: { Args: { p_text: string }; Returns: string }
-      bio_is_publishable: { Args: { p_bio: string }; Returns: boolean }
+      bio_is_publishable:
+        | { Args: { p_bio: string }; Returns: boolean }
+        | { Args: { p_provider_id: string }; Returns: boolean }
       bio_publish_problem: { Args: { p_bio: string }; Returns: string }
       booking_when: {
         Args: { p_date: string; p_start: string }
