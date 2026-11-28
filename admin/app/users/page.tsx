@@ -112,6 +112,15 @@ export default function UsersPage() {
   const [verified, setVerified] = useState('all')
   const [status, setStatus]   = useState('all')
   /**
+   * ⚠️ FILTERED HERE, NOT IN THE QUERY, AND IT HAS TO BE. The flag lives at
+   * notification_preferences -> email -> enabled, and a missing key means ON
+   * — the legacy mobile shape has no `email` object at all. PostgREST can test
+   * a JSON path for equality but cannot express "false, or absent, counts as
+   * true" without two clauses that have to agree, which is how the two halves
+   * of a rule drift apart. One place, one reading of it.
+   */
+  const [emailOn, setEmailOn] = useState('all')
+  /**
    * ⚠️ OFF BY DEFAULT, BUT NEVER SILENT. Seven of the 59 accounts are Micky's
    * own, which is more than one row in nine — enough to make "how many members
    * are there" unanswerable by scrolling. They are one click away and the
@@ -302,6 +311,12 @@ export default function UsersPage() {
     if (!matchesSearch) return false
     // Filtered client-side: the suspension state is derived (banned vs a date in
     // the future), so it isn't a column the query could filter on.
+    // Reachability, read the same way the Email cell reads it: only an explicit
+    // false is off.
+    const emailOff = u.notification_preferences?.email?.enabled === false
+    if (emailOn === 'off' && !emailOff) return false
+    if (emailOn === 'on'  &&  emailOff) return false
+
     if (status === 'active')    return !u.suspension
     if (status === 'suspended') return !!u.suspension && !u.suspension.banned
     if (status === 'banned')    return !!u.suspension?.banned
@@ -564,6 +579,17 @@ export default function UsersPage() {
           <option value="restricted">Suspended or banned</option>
           <option value="suspended">Suspended</option>
           <option value="banned">Banned</option>
+        </select>
+        {/* ⚠️ "Email off" IS A REACHABILITY FILTER, NOT A PREFERENCE REPORT.
+            Seven of 89 models have it off and 32 notifications have been
+            skipped for them, which was invisible until 28 Nov 2026 because
+            finding seven rows meant scrolling 111. Picking it here is the
+            answer to "who can Cavy not reach". */}
+        <select value={emailOn} onChange={e => setEmailOn(e.target.value)}
+          className="border border-black/10 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="all">Any email setting</option>
+          <option value="off">Email off — unreachable</option>
+          <option value="on">Email on</option>
         </select>
       </div>
 
