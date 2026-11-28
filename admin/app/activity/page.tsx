@@ -9,7 +9,7 @@ import { isTestAccount, TEST_ACCOUNT_IDS } from '@/lib/testAccounts'
 /**
  * What has been happening, in one list.
  *
- * ── ⚠️ FIVE TYPES, READ DIRECTLY, NO RPC ────────────────────────────────
+ * ── ⚠️ SIX TYPES, READ DIRECTLY, NO RPC ─────────────────────────────────
  * The sidebar's dots come from `admin_activity_counts`, which answers "how
  * many since you last looked". This page answers a different question — "what
  * were they" — and reads the tables the way every other admin page does. One
@@ -22,8 +22,8 @@ import { isTestAccount, TEST_ACCOUNT_IDS } from '@/lib/testAccounts'
  * that fetched all history and trimmed in the browser would be fine for months
  * and then quietly become the slowest screen in the console.
  *
- * ⚠️ THE 200 CAP IS PER TYPE, THEN THE MERGED LIST IS CAPPED AGAIN. Five
- * queries each capped at 200 can produce 1000 rows before merging, and taking
+ * ⚠️ THE 200 CAP IS PER TYPE, THEN THE MERGED LIST IS CAPPED AGAIN. Six
+ * queries each capped at 200 can produce 1200 rows before merging, and taking
  * the newest 200 of those is the only way the cap means what it says.
  */
 
@@ -60,6 +60,7 @@ const TYPE_STYLE: Record<ActivityKey, string> = {
   booking: 'bg-green-100 text-green-700',
   photo: 'bg-pink-100 text-pink-700',
   favourite: 'bg-yellow-100 text-yellow-700',
+  invite: 'bg-rose-100 text-rose-700',
   users: '', providers: '', verification: '', moderation: '', reports: '', messages: '',
 }
 
@@ -78,7 +79,7 @@ export default function ActivityPage() {
     // WHOLE query and this page would look like a quiet week. Names are
     // resolved below from one users read and one providers read, which is the
     // pattern moderation/page.tsx already uses.
-    const [signups, slots, bookings, photos, favs] = await Promise.all([
+    const [signups, slots, bookings, photos, favs, invites] = await Promise.all([
       supabase.from('users')
         .select('id, created_at, first_name, last_initial, role')
         .gte('created_at', since).order('created_at', { ascending: false }).limit(CAP),
@@ -104,15 +105,26 @@ export default function ActivityPage() {
       supabase.from('favourites')
         .select('id, created_at, user_id, provider_id')
         .gte('created_at', since).order('created_at', { ascending: false }).limit(CAP),
+      // ⚠️ READABLE ONLY SINCE 0123. `invites` had three RLS policies — the
+      // sending stylist, the receiving model, and the model's own decline —
+      // and no admin SELECT at all, so this read returned zero rows and the
+      // feed showed a quiet week through the only week anything happened.
+      // Before that migration is applied this errors and is named below.
+      supabase.from('invites')
+        .select('id, created_at, provider_id, model_user_id, message, status')
+        .gte('created_at', since).order('created_at', { ascending: false }).limit(CAP),
     ])
 
     if (stale()) return
 
-    // ⚠️ A FAILED READ IS NAMED, NOT SWALLOWED. Five queries, and one of them
-    // failing silently would make this page look like a quiet week.
+    // ⚠️ A FAILED READ IS NAMED, NOT SWALLOWED. Six queries, and one of them
+    // failing silently would make this page look like a quiet week. The
+    // invites read is the newest and the likeliest to fail, because it depends
+    // on 0123's policy existing.
     const failed = ([
       ['sign-ups', signups.error], ['slots', slots.error], ['bookings', bookings.error],
       ['photos', photos.error], ['favourites', favs.error],
+      ['invites', invites.error],
     ] as const).filter(([, e]) => e).map(([n]) => n)
     setProblem(failed.length ? `Could not load: ${failed.join(', ')}. The rest is below.` : null)
 
@@ -121,23 +133,28 @@ export default function ActivityPage() {
     type BookingRow = { id: string; created_at: string; model_user_id: string; provider_id: string; date: string; status: string }
     type PhotoRow = { id: string; created_at: string; user_id: string }
     type FavRow = { id: string; created_at: string; user_id: string; provider_id: string }
+    type InviteRow = { id: string; created_at: string; provider_id: string
+                       model_user_id: string; message: string | null; status: string }
 
     const signupRows = (signups.data ?? []) as unknown as SignupRow[]
     const slotRows = (slots.data ?? []) as unknown as SlotRow[]
     const bookingRows = (bookings.data ?? []) as unknown as BookingRow[]
     const photoRows = (photos.data ?? []) as unknown as PhotoRow[]
     const favRows = (favs.data ?? []) as unknown as FavRow[]
+    const inviteRows = (invites.data ?? []) as unknown as InviteRow[]
 
     // One read each for the names, scoped to the ids actually on this page.
     const userIds = [...new Set([
       ...bookingRows.map(r => r.model_user_id),
       ...photoRows.map(r => r.user_id),
       ...favRows.map(r => r.user_id),
+      ...inviteRows.map(r => r.model_user_id),
     ].filter(Boolean))]
     const provIds = [...new Set([
       ...slotRows.map(r => r.provider_id),
       ...bookingRows.map(r => r.provider_id),
       ...favRows.map(r => r.provider_id),
+      ...inviteRows.map(r => r.provider_id),
     ].filter(Boolean))]
 
     const [userRes, provRes] = await Promise.all([
@@ -191,9 +208,26 @@ export default function ActivityPage() {
         isTest: isTestAccount(r.user_id) || isTestAccount(provOwner[r.provider_id]) })
     }
 
+    for (const r of inviteRows) {
+      // ⚠️ WHETHER SHE WROTE ANYTHING IS THE POINT OF THIS LINE. Eight of the
+      // first ten real invites went out with no message at all, which is not
+      // visible anywhere else and is the difference between a stylist
+      // approaching a model and a stylist working down a list. The message
+      // box is optional on purpose, so this reports rather than judges.
+      const wrote = (r.message ?? '').trim().length
+      out.push({
+        id: `invite-${r.id}`, at: r.created_at, type: 'invite',
+        who: provName[r.provider_id] ?? 'A stylist',
+        what: `invited ${nameOf(userById[r.model_user_id] ?? null)}`
+            + (wrote ? ` with a ${wrote}-character message` : ' with no message')
+            + (r.status !== 'sent' ? ` — ${r.status}` : ''),
+        isTest: isTestAccount(r.model_user_id) || isTestAccount(provOwner[r.provider_id]),
+      })
+    }
+
     /**
      * ⚠️ FILTERED AFTER MERGING, NOT IN THE QUERIES, AND THAT IS DELIBERATE.
-     * Doing it in SQL would mean five `.not('user_id','in',...)` clauses that
+     * Doing it in SQL would mean six `.not('user_id','in',...)` clauses that
      * have to agree with each other, and the slot rows cannot be filtered that
      * way at all — their account is the provider's OWNER, which this page only
      * learns after the providers read. One place, one rule, visibly applied.
@@ -201,8 +235,8 @@ export default function ActivityPage() {
     const kept = out.filter(r => showTest || !r.isTest)
     setHiddenCount(out.length - kept.length)
 
-    // ⚠️ CAPPED AGAIN AFTER MERGING. Five queries each capped at 200 can
-    // produce 1000 rows, and taking the newest 200 of those is the only way the
+    // ⚠️ CAPPED AGAIN AFTER MERGING. Six queries each capped at 200 can
+    // produce 1200 rows, and taking the newest 200 of those is the only way the
     // cap means what the footnote says it means.
     kept.sort((a, b) => b.at.localeCompare(a.at))
     if (stale()) return
@@ -216,8 +250,8 @@ export default function ActivityPage() {
       <div>
         <h1 className="text-2xl font-bold text-[#3D2E2E]">Activity</h1>
         <p className="mt-1 text-sm text-[#3D2E2E]/60">
-          Sign-ups, slots, bookings, photos and favourites from the last {SINCE_DAYS} days,
-          newest first. Opening this page clears its dot.
+          Sign-ups, slots, bookings, photos, favourites and stylist invites from the
+          last {SINCE_DAYS} days, newest first. Opening this page clears its dot.
         </p>
       </div>
 

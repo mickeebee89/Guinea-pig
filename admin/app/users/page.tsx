@@ -32,6 +32,15 @@ interface User {
   admin_district: string | null
   bua: string | null
   is_verified: boolean
+  /**
+   * ⚠️ ARRIVES FROM select('*'), TYPED HERE SO THE EMAIL CELL IS NOT READING A
+   * FIELD TYPESCRIPT HAS NEVER HEARD OF. Shape is nested on purpose:
+   * `{ email: { enabled: false } }`. One legacy row carries the old mobile
+   * shape with sibling top-level keys and no `email` object at all, so an
+   * optional chain is the read and `=== false` is the test — a missing key
+   * means ON, which is what unsubscribe_email's own default does.
+   */
+  notification_preferences: { email?: { enabled?: boolean } } | null
   // ── PHOTOS ─────────────────────────────────────────────────────
   // Both arrive from the select('*') above and are typed here so the Photos
   // column is not reading fields TypeScript has never heard of.
@@ -58,6 +67,8 @@ interface User {
   model_photo_unreviewed?: number
   portfolio_count?: number
   portfolio_pending?: number
+  /** Notifications Cavy tried to email this member and skipped. 0123's half of the flag. */
+  email_skipped?: number
   // Current suspension state, derived from the suspensions table. null = active.
   suspension?: { banned: boolean; until: string | null } | null
 }
@@ -195,6 +206,37 @@ export default function UsersPage() {
       .select('user_id, reviewed_at')
       .in('user_id', data.map(u => u.id))
 
+    /**
+     * ⚠️ HOW MANY EMAILS CAVY TRIED TO SEND THIS MEMBER AND DIDN'T.
+     *
+     * `notification_preferences.email.enabled = false` is on the users row and
+     * already arrives with `select('*')`, so the FLAG is free. The number is
+     * not, and the number is what makes the flag mean something: 7 of 89
+     * models have email off, and 32 notifications have been skipped for them.
+     * One of those was a 1.3-mile, 450-character invite — the best thing the
+     * platform has produced — dropped silently.
+     *
+     * ⚠️ WHAT THIS CANNOT TELL YOU, AND IT MATTERS MORE THAN THE COUNT. The
+     * unsubscribe token has no used_at, no revoked_at and never rotates, so
+     * there is no record of whether she turned email off in Settings or a link
+     * in a forwarded email did it for her. Only the absence of a token proves
+     * she did it herself. The cell says "off" and not "unsubscribed" for
+     * exactly that reason.
+     *
+     * One batched read, tallied here, the same shape as model_photos above —
+     * not a count query per row.
+     */
+    const { data: skipRows } = await supabase
+      .from('email_sends')
+      .select('user_id, status')
+      .eq('status', 'skipped')
+      .in('user_id', data.map(u => u.id))
+
+    const emailSkipped: Record<string, number> = {}
+    for (const r of (skipRows ?? []) as unknown as { user_id: string }[]) {
+      emailSkipped[r.user_id] = (emailSkipped[r.user_id] ?? 0) + 1
+    }
+
     const modelPhotoCount: Record<string, number> = {}
     const modelPhotoUnreviewed: Record<string, number> = {}
     for (const r of (mpRows ?? []) as unknown as
@@ -247,6 +289,7 @@ export default function UsersPage() {
         model_photo_unreviewed: modelPhotoUnreviewed[u.id] ?? 0,
         portfolio_count: provId ? (portfolioCount[provId] ?? 0) : 0,
         portfolio_pending: provId ? (portfolioPending[provId] ?? 0) : 0,
+        email_skipped: emailSkipped[u.id] ?? 0,
       }
     }))
     if (stale()) return
@@ -585,7 +628,41 @@ export default function UsersPage() {
                     {u.is_founding_provider && <span className="ml-1 text-yellow-600 text-xs">★</span>}
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">{statusBadge(u.suspension)}</td>
-                  <td className="px-4 py-2 text-[#3D2E2E]/60">{u.email}</td>
+                  {/* ⚠️⚠️ "EMAIL OFF" IS A FACT ABOUT REACHABILITY, AND IT BELONGS
+                      NEXT TO THE ADDRESS RATHER THAN IN A COLUMN OF ITS OWN.
+                      An address that cannot be written to is not an address,
+                      and the two were a column apart from each other until
+                      28 Nov 2026 — which is how 32 skipped notifications went
+                      unnoticed, including a 1.3-mile invite with a 450-word
+                      note that the model never saw.
+
+                      ⚠️ "off", NOT "unsubscribed". The token has no used_at and
+                      never rotates, so nothing records whether she switched it
+                      off in Settings or a link in a forwarded email did it for
+                      her. Only one of the seven can be proved either way —
+                      she has no token at all. The word has to be the one that
+                      is true of all seven.
+
+                      ⚠️ THE COUNT IS WHAT MAKES IT ACTIONABLE. "off" alone is a
+                      preference; "off, 6 skipped" is six times Cavy tried to
+                      tell her something and could not. */}
+                  <td className="px-4 py-2 text-[#3D2E2E]/60">
+                    {u.email}
+                    {u.notification_preferences?.email?.enabled === false && (
+                      <span
+                        className="ml-2 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                        title={
+                          'This member has email notifications off, so Cavy cannot reach them by email. '
+                          + ((u.email_skipped ?? 0) > 0
+                              ? `${u.email_skipped} notification${u.email_skipped === 1 ? '' : 's'} have been skipped for them. `
+                              : 'Nothing has been skipped for them yet. ')
+                          + 'There is no record of whether they turned it off in Settings or used a link in an email.'
+                        }
+                      >
+                        email off{(u.email_skipped ?? 0) > 0 ? ` · ${u.email_skipped} skipped` : ''}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2 capitalize">{u.role}</td>
                   {/* ⚠⚠ "Not set" RATHER THAN AN EM DASH, AND THAT IS THE POINT OF
                       THE COLUMN. Nothing asks for a postcode at signup — it is

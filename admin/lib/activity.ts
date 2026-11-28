@@ -3,19 +3,26 @@ import { supabase } from './supabase'
 /**
  * The "something happened here" dots.
  *
- * ── ⚠️ ELEVEN KEYS, AND THE DATABASE IS THE ONE THAT DECIDES ────────────
- * `admin_activity_seen_key_known` (0104) is a CHECK constraint naming exactly
- * these eleven. This list must agree with it; if it ever does not, the write
- * is refused by the database rather than silently creating a watermark for a
- * key nothing counts — which would look exactly like the feature working.
+ * ── ⚠️ TWELVE KEYS, AND THE DATABASE IS THE ONE THAT DECIDES ────────────
+ * `admin_activity_seen_key_known` (0104, widened by 0123) is a CHECK
+ * constraint naming exactly these twelve. This list must agree with it; if it
+ * ever does not, the write is refused by the database rather than silently
+ * creating a watermark for a key nothing counts — which would look exactly
+ * like the feature working.
  *
- * ⚠️ 'activity' IS NOT A KEY. The Activity page's dot is the sum of its five
- * types, computed here from counts already fetched. A twelfth watermark would
- * be a number that could disagree with the five it is made of.
+ * ⚠️ 'invite' ARRIVED IN 0123, AND IT WAS NOT A GAP IN THIS FILE. The console
+ * could not read `invites` at all: the table had three RLS policies, for the
+ * sending stylist and the receiving model, and no admin SELECT. Ten real
+ * invites from two real stylists sat there from 23 November while the Activity
+ * feed showed a quiet week. The key here is the smaller half of that fix.
+ *
+ * ⚠️ 'activity' IS NOT A KEY. The Activity page's dot is the sum of its six
+ * types, computed here from counts already fetched. A thirteenth watermark
+ * would be a number that could disagree with the six it is made of.
  */
 export const ACTIVITY_KEYS = [
   'users', 'providers', 'verification', 'moderation', 'reports', 'messages',
-  'signup', 'slot', 'booking', 'photo', 'favourite',
+  'signup', 'slot', 'booking', 'photo', 'favourite', 'invite',
 ] as const
 
 export type ActivityKey = typeof ACTIVITY_KEYS[number]
@@ -73,9 +80,9 @@ export async function markActivitySeen(key: ActivityKey): Promise<void> {
 /**
  * Which nav item each key lights up.
  *
- * ⚠️ ONLY SIX OF THE ELEVEN HAVE A PAGE. The other five — signup, slot,
- * booking, photo, favourite — are the Activity feed's types and have no nav
- * item of their own; their dot is the Activity one.
+ * ⚠️ ONLY SIX OF THE TWELVE HAVE A PAGE. The other six — signup, slot,
+ * booking, photo, favourite, invite — are the Activity feed's types and have
+ * no nav item of their own; their dot is the Activity one.
  *
  * ⚠️ `users` AND `signup` BOTH COUNT users.created_at, deliberately. Opening
  * Users clears the Users dot and leaves the Activity one, because "I have
@@ -92,9 +99,9 @@ export const NAV_KEY_BY_HREF: Record<string, ActivityKey> = {
   '/messages': 'messages',
 }
 
-/** The five types the Activity page shows, and whose counts form its dot. */
+/** The six types the Activity page shows, and whose counts form its dot. */
 export const ACTIVITY_FEED_KEYS: ActivityKey[] =
-  ['signup', 'slot', 'booking', 'photo', 'favourite']
+  ['signup', 'slot', 'booking', 'photo', 'favourite', 'invite']
 
 /** Plain-English names, used in the settings toggles and the feed's labels. */
 export const KEY_LABEL: Record<ActivityKey, string> = {
@@ -109,6 +116,7 @@ export const KEY_LABEL: Record<ActivityKey, string> = {
   booking: 'New bookings',
   photo: 'New model photos',
   favourite: 'New favourites',
+  invite: 'Stylist invites',
 }
 
 /**
@@ -127,6 +135,7 @@ export const KEY_NOTE: Record<ActivityKey, string> = {
   booking: 'Bookings created since you last opened Activity.',
   photo: 'Model photos uploaded since you last opened Activity.',
   favourite: 'Stylists favourited since you last opened Activity.',
+  invite: 'Invites stylists sent to models since you last opened Activity. A stylist can invite each model once a day; a decline is final.',
 }
 
 /** "3 new" / "" — the words a screen reader gets, since a dot is colour only. */
