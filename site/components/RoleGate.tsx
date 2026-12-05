@@ -25,14 +25,21 @@ const PANELS: { role: 'stylist' | 'model'; label: string; deal: string; detail: 
     role: 'stylist',
     label: 'I’m a stylist',
     deal: 'You need people to practise on.',
-    detail: 'Build your portfolio on real heads and real faces, without paying model rates.',
+    // ⚠️ "Free to join" ADDED TO BOTH DETAILS, 5 Dec 2026. These two cards are
+    // the first real decision on the page, and until now neither mentioned
+    // price — so the question "what does this cost me" arrived at the moment
+    // of committing rather than before it. Two words, on both sides, so
+    // neither side can wonder whether the free part is the other one's deal.
+    detail:
+      'Post the times you want filled and models apply to you. Free to join, and we take no cut of anything.',
     cta: 'Sign up as a stylist',
   },
   {
     role: 'model',
     label: 'I’m a model',
     deal: 'You want the treatment.',
-    detail: 'Hair and beauty work, free or discounted, from stylists building their books.',
+    detail:
+      'Hair and beauty work, free or discounted, from stylists building their books. Free to join, nothing to pay us.',
     cta: 'Sign up as a model',
   },
 ]
@@ -90,7 +97,7 @@ export function RoleGate() {
       </div>
 
       <p className="mt-6 text-center text-sm text-muted">
-        Pick a side to sign up. Already have an account?{' '}
+        Pick a side — it takes a couple of minutes and costs nothing. Already have an account?{' '}
         <Link href="/sign-in" className="font-bold text-rose underline decoration-rose/30 underline-offset-2">
           Sign in
         </Link>

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { PILL_PRIMARY_CONTROL } from '@/components/buttons'
 import { SITE_NAME } from '@/lib/site'
 
 // Two labels per link: "Cavy" plus "For stylists" plus "For models" overflows a
@@ -11,6 +12,20 @@ import { SITE_NAME } from '@/lib/site'
 // Sign in joined that row on 7 Sep 2026, so the short labels now matter more,
 // not less — at 360px the row is wordmark + Stylists + Models + Sign in. Check
 // it at 360 before adding anything else here.
+//
+// ⚠️⚠️ SIGN UP JOINED IT ON 5 Dec 2026, AND THE PITCH PILLS GAVE WAY FOR IT
+// ON PHONES. That row was measured at 360px and five items do not fit, so one
+// had to go. Which one was decided by Vercel Analytics for 1–5 Dec, not taste:
+//
+//   92 visitors landed on the homepage and generated 95 pageviews — about one
+//   page each. Of them, 2 reached /sign-up. One reached /for-stylists.
+//   Two thirds arrived from Facebook on a phone.
+//
+// So the header was offering a returning member's door ("Sign in") and two
+// pitch pages that nobody opened, and the one thing a first-time visitor needed
+// was a third of the way down the page. The pitch pills come back at `sm`,
+// where there is room; below that they are still reachable from the homepage
+// body and the footer, which is where the 1 visitor who wanted them went.
 const NAV = [
   { href: '/for-stylists', short: 'Stylists', long: 'For stylists' },
   { href: '/for-models', short: 'Models', long: 'For models' },
@@ -40,6 +55,18 @@ const NAV = [
  * Sign in is for someone who already has. Three identical pills would read as
  * three equal choices and bury the one a returning user wants, so the pair stays
  * as pills and this sits apart from them, after a divider.
+ *
+ * ── AND WHY SIGN UP IS THE ONE SOLID PILL ─────────────────────────────────
+ * Sign up is now the only filled control in the header, and Sign in stays
+ * plain text beside it. They are not two equal choices: one is for the 98% of
+ * visitors who have no account and the other is for the few who do. Giving
+ * them matching weight is what made Sign in the most prominent account action
+ * on the page for three months, which is the thing being fixed.
+ *
+ * It points at /sign-up with no role, because the header cannot know which side
+ * you are. /sign-up reads ?role when RoleGate supplies one and asks when it
+ * does not, so the roleless link is complete rather than a shortcut that drops
+ * you somewhere half-filled.
  */
 export function SiteHeader() {
   const pathname = usePathname()
@@ -54,7 +81,7 @@ export function SiteHeader() {
           {SITE_NAME}
         </Link>
 
-        <nav aria-label="Main">
+        <nav aria-label="Main" className="hidden sm:block">
           <ul className="flex items-center gap-2">
             {NAV.map((item) => {
               const active = pathname === item.href
@@ -86,12 +113,23 @@ export function SiteHeader() {
             and every pixel is spoken for. */}
         <span aria-hidden="true" className="hidden h-5 w-px bg-hairline sm:block" />
 
-        <Link
-          href="/sign-in"
-          className="flex min-h-11 items-center rounded-md px-2 text-sm font-bold text-rose transition-colors hover:text-rose-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
-        >
-          Sign in
-        </Link>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <Link
+            href="/sign-in"
+            className="flex min-h-11 items-center rounded-md px-2 text-sm font-bold text-rose transition-colors hover:text-rose-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+          >
+            Sign in
+          </Link>
+
+          {/* ⚠️ "Sign up free", not "Sign up". The two words are the whole
+              pitch and they cost nothing to say here — a visitor who reads
+              "Sign up" on a marketplace assumes there is a price behind it,
+              and the one thing this site has to get across in the first second
+              is that there isn't. */}
+          <Link href="/sign-up" className={`${PILL_PRIMARY_CONTROL} whitespace-nowrap px-4 sm:px-5`}>
+            Sign up free
+          </Link>
+        </div>
       </div>
     </header>
   )
