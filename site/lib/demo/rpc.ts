@@ -380,6 +380,15 @@ export function demoRpc(name: string, args: Row, store: DemoStore, user: DemoUse
     case 'unsubscribe_email':
       return true
 
+    /**
+     * The Salon Floor's "Open right now" block. Demo returns nothing rather
+     * than inventing slots: the demo's own availability lives in the fixtures
+     * and belongs to shops the demo model can already open, so a second,
+     * separately-built list of them is a second thing to keep true.
+     */
+    case 'open_slots_near':
+      return []
+
     default:
       throw new Error(`${name} is not available in demo mode`)
   }

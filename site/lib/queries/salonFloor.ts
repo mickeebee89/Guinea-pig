@@ -350,3 +350,64 @@ export async function hasNewFloorPosts(
 
   return placed.items.length > 0
 }
+
+/** A slot a member could apply to right now, for the Salon Floor's own block. */
+export type FloorSlot = {
+  slotId: string
+  providerId: string
+  providerName: string
+  providerPic: string | null
+  date: string
+  startTime: string
+  pricePence: number | null
+  treatments: string
+  distanceMiles: number | null
+}
+
+/**
+ * Open slots near the viewer. Reads open_slots_near (0126), which derives the
+ * viewer from auth.uid() and applies the same four filters the availability
+ * notice uses — open, future, treatment-bearing, uncontested.
+ *
+ * ⚠️ BEST EFFORT, AND DELIBERATELY SO. This block exists to stop the floor
+ * being blank; if it fails, the floor should still render the posts rather
+ * than 500. A failure returns an empty list and logs, exactly like the
+ * availability notify call does on the write side.
+ */
+export async function getOpenSlotsNear(
+  supabase: SupabaseClient,
+  radiusMiles: number | null,
+): Promise<FloorSlot[]> {
+  // ⚠️ try/catch AS WELL AS the error check. A missing RPC does not come back
+  // as `error` everywhere — demo mode THROWS for an unknown name — and an
+  // exception here would take the whole floor down to show a block that is
+  // only ever decoration.
+  let data: unknown
+  try {
+    const res = await supabase.rpc('open_slots_near', { p_radius_mi: radiusMiles })
+    if (res.error) {
+      console.warn('[salonFloor] open slots failed:', res.error.message)
+      return []
+    }
+    data = res.data
+  } catch (e) {
+    console.warn('[salonFloor] open slots threw', e)
+    return []
+  }
+  type Row = {
+    slot_id: string; provider_id: string; provider_name: string
+    provider_pic: string | null; slot_date: string; start_time: string
+    price_pence: number | null; treatments: string; distance_mi: number | null
+  }
+  return ((data ?? []) as Row[]).map(r => ({
+    slotId: r.slot_id,
+    providerId: r.provider_id,
+    providerName: r.provider_name,
+    providerPic: r.provider_pic,
+    date: r.slot_date,
+    startTime: r.start_time,
+    pricePence: r.price_pence,
+    treatments: r.treatments,
+    distanceMiles: r.distance_mi,
+  }))
+}

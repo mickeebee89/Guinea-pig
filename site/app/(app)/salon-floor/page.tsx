@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { createSupabaseServerClient, requireUser } from '@/lib/supabase-server'
-import { getSalonFloor, DEFAULT_FLOOR_RADIUS } from '@/lib/queries/salonFloor'
+import { getSalonFloor, getOpenSlotsNear, DEFAULT_FLOOR_RADIUS } from '@/lib/queries/salonFloor'
 import { isStylist as isStylistRole } from '@/lib/roles'
 import { Avatar, EmptyState } from '@/components/ui'
 import { formatMiles } from '@/lib/distance'
@@ -45,8 +45,12 @@ export default async function SalonFloorPage({
   // Same source and same default as the layout: a failed role read falls back
   // to the MODEL shape, because showing a model a stylist's control is worse
   // than the reverse — the invite button would refuse her anyway.
-  const [feed, { data: me }] = await Promise.all([
+  const [feed, slots, { data: me }] = await Promise.all([
     getSalonFloor(supabase, user.id, chosen.miles),
+    // ⚠️ THE SAME RADIUS THE POSTS USE. Two distance rules on one page is a
+    // page that disagrees with itself: "5 miles" selected while a slot 40
+    // miles away sits above the posts would make the chip a decoration.
+    getOpenSlotsNear(supabase, chosen.miles),
     supabase.from('users').select('role').eq('id', user.id).maybeSingle(),
   ])
   const isProvider = isStylistRole((me as { role: string } | null)?.role ?? '')
@@ -123,10 +127,57 @@ export default async function SalonFloorPage({
           )}
         </nav>
 
+        {/* ⚠️ SLOTS ARE NOT POSTS AND THE HEADING SAYS SO. Nothing here was
+            typed by anybody; it is `availability` rendered where people are
+            looking. Mixing these into the post list under a stylist's name
+            would be inventing something she never wrote. */}
+        {slots.length > 0 && (
+          <section className="mt-6" aria-labelledby="floor-slots">
+            <h2 id="floor-slots" className="font-display text-lg text-warm-dark">
+              Open right now
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Times stylists have put up that nobody has taken yet.
+            </p>
+            <ul className="mt-3 space-y-2">
+              {slots.slice(0, 6).map(s => (
+                <li key={s.slotId}>
+                  <Link
+                    href={`/stylist/${s.providerId}?date=${s.date}`}
+                    className="flex items-center gap-3 rounded-lg border border-hairline bg-white p-3 shadow-soft hover:border-rose"
+                  >
+                    <Avatar src={s.providerPic} name={s.providerName} size={36} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold text-warm-dark">
+                        {s.providerName}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {new Date(`${s.date}T${s.startTime}`).toLocaleDateString('en-GB', {
+                          weekday: 'short', day: 'numeric', month: 'short',
+                        })}
+                        {', '}
+                        {s.startTime.slice(0, 5)}
+                        {' · '}
+                        {s.treatments}
+                        {s.distanceMiles != null && ` · ${formatMiles(s.distanceMiles)}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 rounded-[999px] bg-soft-pink px-3 py-1 text-xs font-bold text-rose-dark">
+                      {s.pricePence === 0 || s.pricePence == null
+                        ? 'Free'
+                        : `£${(s.pricePence / 100).toFixed(2).replace(/\.00$/, '')}`}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {feed.posts.length === 0 ? (
           <div className="mt-6">
-            <EmptyState title="Nothing on the floor yet">
-              Be the first — say what you’re free for, or what you’re after.
+            <EmptyState title={slots.length > 0 ? 'Nobody has posted yet' : 'Nothing on the floor yet'}>
+              Be the first. Say what you’re free for, or what you’re after.
             </EmptyState>
           </div>
         ) : (

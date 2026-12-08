@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createSupabaseServerClient, requireUser } from '@/lib/supabase-server'
 import { inviteErrorMessage } from '@/lib/queries/invites'
-import { FLOOR_MAX } from './constants'
+import { FLOOR_MAX, floorDurationFromKey } from './constants'
 
 type Result = { ok: true } | { ok: false; error: string }
 /** `held` means the screen put it in review rather than on the floor. */
@@ -22,7 +22,7 @@ type PostResult = { ok: true; held: boolean } | { ok: false; error: string }
  * Letting a client choose that value is letting it choose whether a post is
  * published to the open internet.
  */
-export async function postToFloor(body: string): Promise<PostResult> {
+export async function postToFloor(body: string, durationKey?: string): Promise<PostResult> {
   const user = await requireUser()
   const supabase = await createSupabaseServerClient()
 
@@ -51,6 +51,14 @@ export async function postToFloor(body: string): Promise<PostResult> {
       author_user_id: user.id,
       provider_id: (prov as { id: string } | null)?.id ?? null,
       body: text,
+      // ⚠️ RESOLVED FROM THE LIST, NEVER TAKEN AS A NUMBER FROM THE CALLER.
+      // 0125 left expires_at writable — RLS cannot restrict a column — so the
+      // constraint is the backstop and this is the gate in front of it. An
+      // unknown key falls back to the default rather than erroring: a stale
+      // client sending last week's key should post, not fail.
+      expires_at: new Date(
+        Date.now() + floorDurationFromKey(durationKey).days * 86_400_000,
+      ).toISOString(),
     })
     .select('moderation_status')
     .single()
