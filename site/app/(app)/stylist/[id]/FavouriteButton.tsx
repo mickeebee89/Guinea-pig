@@ -19,9 +19,18 @@ import { attempt } from '@/lib/attempt'
  * under the button says "and email you" because she can turn that off in
  * Settings, and a promise she cannot find the switch for is the worse failure.
  *
- * ⚠️ SAVING IS NOT THE ONLY WAY SHE HEARS ANY MORE. 0116 also notifies models
- * within ten miles of a published shop, so this control is now "tell me about
- * THIS one wherever I am" rather than the only subscription there is.
+ * ⚠️ SAVING IS NOT THE ONLY WAY SHE HEARS ANY MORE. 0116 widened the AUDIENCE
+ * of the availability notice to include models within ten miles of a published
+ * shop, so this control is now "tell me about THIS one wherever I am" rather
+ * than the only subscription there is.
+ *
+ * ⚠️ THAT SENTENCE USED TO READ "0116 also notifies models within ten miles of
+ * a published shop", which says publishing sends something. It does not, and
+ * did not: the trigger has always been the stylist POSTING TIMES, and 0116
+ * only changed who hears about it. The claim was nearly the reason a
+ * new-shop notice was not built at all on 8 Dec 2026 — pg_trigger on
+ * `providers` had no notifying trigger on it. 0127 is the one that makes
+ * publishing itself news.
  *
  * ── AND IT FAILS OUT LOUD ─────────────────────────────────────────────────
  * Mobile's toggle sets the state and fires the write with no error handling at
