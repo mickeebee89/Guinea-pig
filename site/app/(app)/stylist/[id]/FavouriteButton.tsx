@@ -31,11 +31,13 @@ import { attempt } from '@/lib/attempt'
  * on the network feels broken, but it goes back and says so.
  */
 export function FavouriteButton({
-  providerId, stylistName, initial,
+  providerId, stylistName, initial, compact = false,
 }: {
   providerId: string
   stylistName: string
   initial: boolean
+  /** Card variant: the button alone, no explanatory line under it. */
+  compact?: boolean
 }) {
   const [saved, setSaved] = useState(initial)
   const [pending, start] = useTransition()
@@ -57,31 +59,42 @@ export function FavouriteButton({
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={compact ? '' : 'flex flex-col items-end gap-1'}>
       <button
         onClick={toggle}
         disabled={pending}
         aria-pressed={saved}
-        className={`inline-flex min-h-11 items-center gap-2 rounded-[999px] px-4 text-sm font-bold disabled:opacity-60 ${
+        className={`inline-flex items-center gap-2 rounded-[999px] font-bold disabled:opacity-60 ${
+          compact ? 'min-h-9 px-3 text-xs' : 'min-h-11 px-4 text-sm'
+        } ${
           saved
             ? 'bg-soft-pink text-rose'
             : 'bg-input-bg text-muted hover:bg-soft-pink hover:text-rose'
         }`}
       >
         <span aria-hidden="true">{saved ? '♥' : '♡'}</span>
-        {saved ? 'Saved' : 'Save'}
+        {/* ⚠️ "Follow", not "Save", since 8 Dec 2026. The control has never
+            been a bookmark: it subscribes her to this stylist's new times by
+            notification and email. "Save" describes a list; "Following"
+            describes a thing that will happen to her inbox, which is the
+            honest word for what the button does. Five people had ever pressed
+            it, and a label nobody understands is the cheapest explanation for
+            that. */}
+        {saved ? 'Following' : 'Follow'}
         <span className="sr-only">
-          {saved ? `${stylistName} is saved. Press to remove.` : `Save ${stylistName}`}
+          {saved
+            ? `You are following ${stylistName}. Press to stop.`
+            : `Follow ${stylistName} to hear when they post times`}
         </span>
       </button>
 
-      {saved && !error && (
+      {saved && !error && !compact && (
         <p className="max-w-[16rem] text-right text-xs text-muted">
           We’ll tell you and email you when {stylistName} posts new times. You can turn
           the emails off in Settings.
         </p>
       )}
-      {error && <p role="alert" className="max-w-[16rem] text-right text-xs text-danger">{error}</p>}
+      {error && !compact && <p role="alert" className="max-w-[16rem] text-right text-xs text-danger">{error}</p>}
     </div>
   )
 }

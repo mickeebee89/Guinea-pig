@@ -6,6 +6,7 @@ import { getDashboardUser } from '@/lib/queries/dashboard'
 import { isModel as isModelRole } from '@/lib/roles'
 import { Avatar, EmptyState, LoadError } from '@/components/ui'
 import { FloorPrompt } from '@/components/FloorPrompt'
+import { FavouriteButton } from '@/app/(app)/stylist/[id]/FavouriteButton'
 
 export const metadata = { title: 'Browse stylists' }
 
@@ -72,6 +73,18 @@ export default async function BrowsePage({
   } catch (e) {
     console.error('[browse] load failed', e)
   }
+
+  // ⚠️ READ ONCE FOR THE WHOLE PAGE, not per card. Thirty cards each asking
+  // "is this one followed" is thirty round trips to answer one question.
+  // Outside the try as well: a failed follow-state read should grey the
+  // hearts, not lose the stylist list.
+  const { data: favRows } = await supabase
+    .from('favourites')
+    .select('provider_id')
+    .eq('user_id', user.id)
+  const following = new Set(
+    ((favRows ?? []) as { provider_id: string }[]).map(r => r.provider_id),
+  )
 
   const qs = (next: {
     category?: string | undefined
@@ -264,13 +277,25 @@ export default async function BrowsePage({
       ) : (
         <ul className="space-y-3">
           {stylists.map(s => (
-            <li key={s.id}>
+            <li key={s.id} className="relative">
+              {/* ⚠️ OUTSIDE THE LINK, AND POSITIONED OVER IT. A button inside
+                  an anchor is invalid HTML and behaves differently in every
+                  browser; the card stays one big link and Follow sits on top
+                  of it. */}
+              <div className="absolute right-3 top-3 z-10">
+                <FavouriteButton
+                  providerId={s.id}
+                  stylistName={s.name}
+                  initial={following.has(s.id)}
+                  compact
+                />
+              </div>
               <Link
                 href={`/stylist/${s.id}`}
                 className="flex items-start gap-4 rounded-lg border border-hairline bg-white p-4 shadow-soft transition-colors hover:border-rose/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
               >
                 <Avatar src={s.avatarUrl} name={s.name} size={56} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 pr-24">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-warm-dark">{s.name}</span>
                     {/* ⚠️ A "Verified" pill stood here until 23 Nov 2026 and
