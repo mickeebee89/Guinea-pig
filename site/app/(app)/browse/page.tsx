@@ -5,6 +5,7 @@ import { RADII, radiusFromParam, formatMiles } from '@/lib/distance'
 import { getDashboardUser } from '@/lib/queries/dashboard'
 import { isModel as isModelRole } from '@/lib/roles'
 import { Avatar, EmptyState, LoadError } from '@/components/ui'
+import { FloorPrompt } from '@/components/FloorPrompt'
 
 export const metadata = { title: 'Browse stylists' }
 
@@ -244,6 +245,7 @@ export default async function BrowsePage({
       {stylists === null ? (
         <LoadError what="stylists" />
       ) : stylists.length === 0 ? (
+        <>
         <EmptyState title="No stylists to show">
           {/* radiusApplied, not radius.miles. They differ exactly when we
               cannot place her, and telling someone her search was limited to
@@ -254,6 +256,11 @@ export default async function BrowsePage({
               ? 'Nothing matches that yet. Try clearing the filters — Cavy is new, so there aren’t many stylists on it so far.'
               : 'No stylists have published a shop yet. Cavy is new — this fills up as stylists join.'}
         </EmptyState>
+        <FloorPrompt title="Don’t wait for one to appear">
+          Say what you’re after and where you are. Stylists read the Salon Floor
+          looking for models, and your post stays up for a fortnight.
+        </FloorPrompt>
+        </>
       ) : (
         <ul className="space-y-3">
           {stylists.map(s => (

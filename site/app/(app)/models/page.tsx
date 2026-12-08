@@ -5,6 +5,7 @@ import { getInvitableModels } from '@/lib/queries/invites'
 import { isStylist } from '@/lib/roles'
 import { RADII, inviteRadiusFromParam } from '@/lib/distance'
 import { EmptyState, LoadError } from '@/components/ui'
+import { FloorPrompt } from '@/components/FloorPrompt'
 import { InviteCard } from './InviteCard'
 
 export const metadata = { title: 'Models' }
@@ -129,12 +130,18 @@ export default async function ModelsPage({
            gate is inside the function, which is where it belongs. So the
            empty state names both possibilities and links to the one she can
            act on. SimpliciTee sees this at every radius below 30 miles. */
+        <>
         <EmptyState title="Nobody to invite just yet">
           Either there’s nobody signed up within {radius.label.toLowerCase()} of you — try widening
           it above — or your shop isn’t published yet, which is what lets you invite anyone. Your{' '}
           <Link href="/shop" className="font-bold text-rose hover:underline">shop page</Link>{' '}
           says which.
         </EmptyState>
+          <FloorPrompt title="Or ask on the Salon Floor">
+            Post the times you want filled. Models read the floor too, and a post
+            reaches people who are not on this list yet.
+          </FloorPrompt>
+        </>
       ) : (
         <>
           <p className="mb-3 text-sm text-muted">
