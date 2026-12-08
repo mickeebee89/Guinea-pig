@@ -196,6 +196,27 @@ export default async function DashboardPage({
   // The stylist mirror of it: what stands between signing up and being findable.
   const setup = isProvider ? await getStylistSetup(supabase, user.id) : null
 
+  /**
+   * ⚠️ THE ONE NUMBER THAT BRINGS A STYLIST BACK, and until 0129 she had no
+   * way to see it. Vercel knew her shop had been opened; she did not.
+   *
+   * Seven days, not all time: "14 this week" is a reason to post times, "14
+   * ever" is a verdict. Best effort — a failed read shows a dash rather than
+   * taking the dashboard down, and RLS means this returns her own rows only.
+   */
+  let shopViews7d: number | null = null
+  const providerIdForViews =
+    isProvider && data && 'providerId' in data ? (data.providerId as string | null) : null
+  if (providerIdForViews) {
+    const { data: vrows, error: verr } = await supabase
+      .from('shop_view_days')
+      .select('views')
+      .eq('provider_id', providerIdForViews)
+      .gte('day', new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10))
+    if (verr) console.warn('[dashboard] shop views failed', verr.message)
+    else shopViews7d = ((vrows ?? []) as { views: number }[]).reduce((n, r) => n + r.views, 0)
+  }
+
   // ⚠⚠ THE MODEL DEMAND PANEL STOOD HERE FROM 23 Nov 2026 TO 24 Nov 2026,
   // and what replaced it is /models (0113) -- a real list of people a stylist
   // can actually invite, which is strictly more than a count of them.
@@ -714,7 +735,13 @@ export default async function DashboardPage({
               )}
 
               <Panel title="Your shop" empty="">
-                <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+                <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
+                  <div>
+                    <dt className="text-xs text-muted">Views, 7 days</dt>
+                    <dd className="font-bold text-warm-dark">
+                      {shopViews7d == null ? '—' : shopViews7d}
+                    </dd>
+                  </div>
                   <div>
                     <dt className="text-xs text-muted">Status</dt>
                     <dd className="font-bold text-warm-dark">{data.isPublished ? 'Published' : 'Not published'}</dd>

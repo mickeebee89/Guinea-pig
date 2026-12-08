@@ -389,6 +389,10 @@ export function demoRpc(name: string, args: Row, store: DemoStore, user: DemoUse
     case 'open_slots_near':
       return []
 
+    /** Demo counts nothing. There is no stylist here to show a number to. */
+    case 'record_shop_view':
+      return null
+
     default:
       throw new Error(`${name} is not available in demo mode`)
   }

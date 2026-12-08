@@ -49,6 +49,23 @@ export default async function StylistPage({
   if (!p) notFound()
 
   /**
+   * ⚠️ AFTER notFound(), SO A SHOP NOBODY CAN SEE CANNOT BE COUNTED AS SEEN.
+   * The RPC refuses an unpublished shop and the owner's own visits too (0129),
+   * which means this line is safe to call unconditionally — but counting a
+   * view for a page that is about to 404 would be wrong before it ever reached
+   * the database.
+   *
+   * Not awaited into the render path's critical work and never allowed to
+   * throw: a counter failing must not take a stylist's shop page down. It is
+   * the same best-effort shape as notifyModelsOfAvailability.
+   */
+  void supabase
+    .rpc('record_shop_view', { p_provider_id: id })
+    .then(({ error }) => {
+      if (error) console.warn('[stylist] view not recorded', error.message)
+    }, e => console.warn('[stylist] view not recorded', e))
+
+  /**
    * ⚠️ VALIDATED AGAINST THE DAYS THAT ACTUALLY HAVE SOMETHING, not merely
    * parsed. `?date=` is user input: a malformed one, or a day with nothing on
    * it, would otherwise render a panel saying "nothing free" about a date the
