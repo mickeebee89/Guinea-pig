@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createSupabaseServerClient, requireUser } from '@/lib/supabase-server'
 import { inviteErrorMessage } from '@/lib/queries/invites'
 import { FLOOR_MAX, floorDurationFromKey } from './constants'
+import { logEvent } from '@/lib/events'
 
 type Result = { ok: true } | { ok: false; error: string }
 /** `held` means the screen put it in review rather than on the floor. */
@@ -67,6 +68,10 @@ export async function postToFloor(body: string, durationKey?: string): Promise<P
     console.error('[salon-floor] post failed', error)
     return { ok: false, error: 'That didn’t post. Nothing has changed.' }
   }
+
+  // The duration key is one of four fixed values, so it is safe. The body is
+  // not, and is deliberately absent.
+  await logEvent('floor_post', { days: floorDurationFromKey(durationKey).days })
 
   revalidatePath('/salon-floor')
   return { ok: true, held: (row as { moderation_status: string }).moderation_status !== 'approved' }

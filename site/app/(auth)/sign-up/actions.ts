@@ -11,6 +11,7 @@ import {
   AUTH_REDIRECTS,
   type SignupRole,
 } from '@/lib/signup'
+import { logEvent } from '@/lib/events'
 
 export interface SignUpState {
   errors?: Record<string, string>
@@ -247,6 +248,10 @@ export async function signUp(_prev: SignUpState | null, formData: FormData): Pro
       },
     }
   }
+
+  // Role is one of two fixed words, and whether a postcode was given is a
+  // boolean. The address itself never leaves, nor does the email.
+  await logEvent('signup_completed', { role, has_postcode: !postcodeNotice })
 
   return { sentTo: email, postcodeNotice }
 }

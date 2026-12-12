@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createSupabaseServerClient, requireUser } from '@/lib/supabase-server'
 import { saveDay, notifyModelsOfAvailability, bookedSlotKeys, type Slot } from '@/lib/availability'
 import { MAX_PRICE_PENCE, formatPrice } from '@/lib/price'
+import { logEvent } from '@/lib/events'
 
 type Result =
   | { ok: true; skippedBooked: number }
@@ -86,7 +87,14 @@ export async function saveAvailability(date: string, slots: Slot[]): Promise<Res
     // constraint in 0116 is what stops three edits becoming three notices, and
     // it stops them for every caller rather than for this one.
     await notifyModelsOfAvailability(supabase, savedIds)
-    revalidatePath('/availability')
+    // Counts only: how many slots in this save, and whether any carried a price.
+  // Not which days, not which treatments, not who.
+  await logEvent('slot_saved', {
+    slots: slots.length,
+    any_priced: slots.some(s => (s.pricePence ?? 0) > 0),
+  })
+
+  revalidatePath('/availability')
     revalidatePath('/dashboard')
     return { ok: true, skippedBooked }
   } catch (e) {

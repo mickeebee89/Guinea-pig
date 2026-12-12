@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createSupabaseServerClient, requireUser } from '@/lib/supabase-server'
 import { categoryKey, getStylistSetup, publishRefusal } from '@/lib/queries/shop'
 import { SUPPORT_EMAIL } from '@/lib/site'
+import { logEvent } from '@/lib/events'
 
 /**
  * Writes for the stylist's own shop.
@@ -393,6 +394,11 @@ export async function setShopPublished(publish: boolean): Promise<VisibilityResu
   const { data: after } = await supabase
     .from('providers').select('is_published').eq('id', providerId).maybeSingle()
   const nowPublished = !!(after as { is_published: boolean | null } | null)?.is_published
+
+  // Which way it went, nothing about whose shop it is. Unpublishing is as
+  // worth knowing as publishing: a shop going dark is the quietest way to
+  // lose supply, and 12 Dec 2026 is the day that stopped being hypothetical.
+  await logEvent('shop_visibility', { published: nowPublished })
 
   revalidatePath('/shop')
   revalidatePath('/dashboard')

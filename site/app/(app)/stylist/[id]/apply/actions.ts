@@ -9,6 +9,7 @@ import { getGateState } from '@/lib/verification'
 import { getBlockedIds } from '@/lib/blocks'
 import { BOOKINGS_PATH } from '@/lib/routes'
 import type { Database } from '@/lib/database.types'
+import { logEvent } from '@/lib/events'
 
 /**
  * Sending an application, from the web. Audit item 83.
@@ -375,6 +376,9 @@ export async function submitApplication(form: FormData): Promise<ApplyResult> {
   // row, with to_char(d, 'FMDD Mon YYYY') so it still reads "3 Oct 2026".
   // Date and time come from the ROW, because 0065's trigger fills them and
   // this function's own date arguments are dead.
+
+  // THE event. Nothing else on this site tells us an application happened.
+  await logEvent('application_submitted')
 
   revalidatePath(BOOKINGS_PATH)
   revalidatePath('/dashboard')
