@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { deriveIdCheck, type IdCheckState } from './idCheck'
 import { isProviderFeeEnabled, isProviderFeeSettled } from '@/lib/fee'
+import { withoutStartedSlots } from '@/lib/slots'
 
 /**
  * The stylist's own shop: what it says, what it offers, and how far through
@@ -173,6 +174,36 @@ export interface StylistSetup {
    * while it is null, so this is what makes hiding a shop stick.
    */
   everPublished: boolean
+  /**
+   * Open slots from now on: not taken, and not already started.
+   *
+   * ⚠⚠ THE REASON THIS FIELD EXISTS. Until 15 Dec 2026 the published
+   * branch of StylistSetupPanel said "Models can find you and apply for your
+   * open slots" to every live shop, and on that date 6 of the 11 live shops had
+   * never had a slot at any point and the other 5 had let theirs lapse — so the
+   * sentence was false for all eleven. Measured, not guessed: 8 of 27 stylists
+   * have ever posted a slot and the last one before that day was 8 December.
+   * A terminal "you're done" screen over an unbookable shop is the same defect
+   * as the is_verified mirror and the blocker-list mirror, and it fails in the
+   * same comfortable direction.
+   *
+   * ⚠️ COUNTED WITH withoutStartedSlots, NOT `date >= today`. lib/slots.ts
+   * records five call sites that wrote that rule out by hand and all five were
+   * wrong the same way — a slot at 10am today is not something a model can
+   * still apply for at 6pm. This is the sixth reader and it borrows the rule.
+   *
+   * ⚠️ NO 30-DAY WINDOW, unlike the dashboard calendar it sits above. The
+   * calendar is a view of the next month; this answers "is there anything at all
+   * to book", and a stylist whose only slots are in February has not failed to
+   * post — telling her she has would be a new false sentence replacing the old
+   * one.
+   *
+   * ⚠️ NULL MEANS "WE COULD NOT CHECK", AND IT IS NOT A ZERO. A sentinel
+   * number was the first shape of this and it was wrong: -1 reads as a count to
+   * every arithmetic it meets. Null forces the panel to decide what to say when
+   * the read failed, which is the whole question.
+   */
+  openSlotCount: number | null
 }
 
 export interface ShopEditorData {
@@ -270,6 +301,10 @@ export async function getStylistSetup(
     // to match its neighbours.
     verifyRequiredToPublish: true, isFoundingProvider: false,
     isPublished: false, everPublished: false,
+    // Zero, not null: a member with no provider row genuinely has no slots —
+    // this is a known count, not a failed read. No branch that reads it is
+    // reachable for her anyway.
+    openSlotCount: 0,
   }
   if (!prov) return empty
 
@@ -278,7 +313,7 @@ export async function getStylistSetup(
   // under the same RLS. A second read here would have been the third copy of
   // the rule that 0102 exists to collapse.
   const [treatRes, userRes, feeSettled, feeEnabled, reqRes, bioRes, viewRes,
-         verifyPubRes] = await Promise.all([
+         verifyPubRes, availRes] = await Promise.all([
     // Rows, not a head count: publishing needs a treatment WITH a category
     // (provider_shop_is_publishable, 0016 / item 52), so both counts matter.
     supabase.from('provider_treatments').select('category').eq('provider_id', prov.id),
@@ -320,9 +355,18 @@ export async function getStylistSetup(
     // which is harmless here because the only row asked for is her own
     // provider id and the only column taken is its existence.
     supabase.from('public_stylists').select('id').eq('id', prov.id).maybeSingle(),
-    // ⚠️ LAST, AND THE DESTRUCTURING ABOVE NAMES IT LAST. See the invariant
-    // note on bio_publish_problem: alignment is the rule, not position.
+    // ⚠️ NO LONGER LAST — `availRes` follows it, and the destructuring above
+    // names it second from last. Same correction as the view read on 6 Oct:
+    // being last was never the rule, alignment was. Audit item 128.
     supabase.rpc('verification_required_to_publish'),
+    // ⚠️ LAST, AND THE DESTRUCTURING ABOVE NAMES IT LAST.
+    //
+    // Everything from today forward, unbounded: the started-slot filter below
+    // needs start_time, and the "is there anything at all to book" question
+    // has no upper date. `date` is indexed and a stylist's own rows are few.
+    supabase.from('availability')
+      .select('date, start_time, is_taken').eq('provider_id', prov.id)
+      .gte('date', new Date().toISOString().slice(0, 10)),
   ])
 
   // ⚠️ FAILS CLOSED, and not through the `feeEnabled` helper's habit of
@@ -343,6 +387,18 @@ export async function getStylistSetup(
   const req = reqRes.data as { status: string; notes: string | null } | null
 
   const locationText = prov.location_text ?? prov.location
+  // ⚠️ NULL ON A READ ERROR, AND NOT A ZERO. `availRes.data` is null when the
+  // read failed, and `?? []` would then count 0 and tell a stylist with a full
+  // diary that nothing is bookable — replacing an over-claim with an
+  // under-claim is not a fix. The panel keeps the neutral wording for null; see
+  // its own note.
+  const openSlotCount = availRes.error
+    ? null
+    : withoutStartedSlots(
+        (availRes.data ?? []) as { date: string; start_time: string; is_taken: boolean | null }[],
+        a => ({ date: a.date, startTime: a.start_time }),
+      ).filter(a => !a.is_taken).length
+
   const treatRows = (treatRes.data ?? []) as { category: string | null }[]
   const treatmentCount = treatRows.length
   const categorisedCount = treatRows.filter(r => r.category !== null).length
@@ -412,6 +468,7 @@ export async function getStylistSetup(
     isFoundingProvider: !!u.is_founding_provider,
     isPublished: !!prov.is_published,
     everPublished: prov.first_published_at !== null,
+    openSlotCount,
   }
 }
 

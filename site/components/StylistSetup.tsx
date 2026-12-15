@@ -116,8 +116,25 @@ export function StylistSetupPanel({
   }
 
   if (setup.isPublished) {
+    /**
+     * ⚠⚠ A LIVE SHOP WITH NOTHING IN THE DIARY IS NOT A FINISHED SHOP.
+     *
+     * This branch was the end of the stylist's journey and it congratulated
+     * her. Measured 15 Dec 2026: 6 of the 11 live shops had never had a slot
+     * and the other 5 had let theirs lapse, so "apply for your open slots" was
+     * false for every single stylist reading it. Three stylists signed up
+     * within one hour that afternoon and all three stopped at the same place.
+     *
+     * ⚠️ NULL IS NOT ZERO. A failed read keeps the neutral wording rather
+     * than asserting an empty diary — see openSlotCount. The nudge is shown
+     * only when we actually counted nothing.
+     */
+    const noSlots = setup.openSlotCount === 0
+
     return (
-      <section className="rounded-lg border border-hairline bg-white p-5 shadow-card">
+      <section className={`rounded-lg border bg-white p-5 shadow-card ${
+        noSlots ? 'border-rose/30' : 'border-hairline'
+      }`}>
         {/* ⚠️ WHICH LIVE. Item 183. "Live" means published and bookable inside
             Cavy, consistently across this codebase — the word is not wrong. The
             fault was that it stood alone while the panel below might be about
@@ -125,7 +142,9 @@ export function StylistSetupPanel({
             way to tell which of two states she was in from the sentence that
             announced it. */}
         <h2 className="font-display text-xl text-warm-dark">
-          {setup.inPublicView ? 'Your shop is live' : 'Your shop is live in Cavy'}
+          {noSlots
+            ? 'Your shop is live, but there’s nothing to book'
+            : setup.inPublicView ? 'Your shop is live' : 'Your shop is live in Cavy'}
         </h2>
         {/* ⚠️ THIS LINE IS CORRECT ONLY BECAUSE OF ITS SUBJECT. "find you" is
             the same verb the panel below uses for the public pages ("where
@@ -135,11 +154,47 @@ export function StylistSetupPanel({
             find you" and the sentence silently starts claiming the thing the
             panel underneath is about to deny. Item 183: the one place 183’s
             vocabulary crosses the boundary it exists to draw. */}
+        {/* ⚠️ THE COUNT IS SAID OUT LOUD WHEN WE HAVE IT. "your open slots" was
+            the original wording and it is a claim about her diary made without
+            reading it. With a number in it the sentence can only be true. */}
         <p className="mt-1 text-sm text-muted">
-          Models can find you and apply for your open slots.
+          {noSlots ? (
+            <>
+              Models can find you and see what you offer. Until you put some times up,
+              there’s nothing for them to apply to.
+            </>
+          ) : setup.openSlotCount != null ? (
+            <>
+              Models can find you and apply for your{' '}
+              <span className="font-bold text-warm-dark">
+                {setup.openSlotCount} open slot{setup.openSlotCount === 1 ? '' : 's'}
+              </span>.
+            </>
+          ) : (
+            <>Models can find you and apply for your open slots.</>
+          )}
           {setup.treatmentCount === 0 &&
             ' You haven’t listed any treatments yet, so you won’t come up when models filter by one.'}
         </p>
+
+        {/* The one action that turns a live shop into a bookable one. Above the
+            public-website note on purpose: being missing from Google is a
+            smaller problem than being unbookable, and the cheap frequent act
+            goes above the rare one — same argument as the status composer's
+            placement on the dashboard. */}
+        {noSlots && (
+          <div className="mt-3 rounded-md bg-input-bg px-3 py-2">
+            <p className="text-sm text-muted">
+              Put up a few times you’re free and we’ll tell the models near you. You don’t
+              need to fill a week. A couple of slots is enough to get going.
+            </p>
+            <p className="mt-1">
+              <Link href="/availability" className="text-sm font-bold text-rose hover:underline">
+                Add your availability →
+              </Link>
+            </p>
+          </div>
+        )}
 
         {/* Live, but not on the public website. Two different things, and
             saying so is the whole point: this stylist is bookable right now.
@@ -177,6 +232,13 @@ export function StylistSetupPanel({
           </div>
         )}
         <p className="mt-3 flex flex-wrap gap-4">
+          {/* ⚠️ NOT REPEATED WHEN THE BLOCK ABOVE ALREADY CARRIES IT. Two
+              identical links three lines apart read as a rendering fault. */}
+          {!noSlots && (
+            <Link href="/availability" className="text-sm font-bold text-rose hover:underline">
+              Your availability →
+            </Link>
+          )}
           <Link href="/shop" className="text-sm font-bold text-rose hover:underline">
             Edit your shop →
           </Link>
