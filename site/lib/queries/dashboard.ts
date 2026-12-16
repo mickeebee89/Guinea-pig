@@ -76,6 +76,22 @@ export interface ProviderDashboard {
   openDates: string[]
   portfolioCount: number
   /**
+   * Shop views over the last 7 days, or null when the read failed.
+   *
+   * ⚠️ READ HERE RATHER THAN IN THE PAGE, AND THAT IS THE FIX. It was
+   * written inline in dashboard/page.tsx on 12 Dec and used
+   * `new Date(Date.now() - ...)` in the body of a component, which
+   * react-hooks/purity refuses: an impure call during render. The CI `site`
+   * workflow went red on that commit and stayed red for three days, through
+   * two further pushes, because nobody looked. The lint rule was right — a
+   * page component is not where a query belongs, and every other read on this
+   * dashboard already lives in this file.
+   *
+   * null, not 0: a failed read shows a dash. "0 views" and "we could not ask"
+   * are different sentences and the stylist deserves the honest one.
+   */
+  shopViews7d: number | null
+  /**
    * The stylist's most recent unexpired status post, whatever its state.
    *
    * NOT filtered to 'approved': a post held for review must be visible to its
@@ -286,13 +302,16 @@ export async function getProviderDashboard(
       kind: 'provider', providerId: null, isPublished: false, rating: null,
       reviewCount: 0, isFoundingProvider: false, applications: [], upcoming: [],
       statusPost: null,
-      openDates: [], portfolioCount: 0,
+      openDates: [], portfolioCount: 0, shopViews7d: null,
     }
   }
 
   const in30 = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  // Seven days, not all time: "14 this week" is a reason to post times, "14
+  // ever" is a verdict.
+  const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)
 
-  const [appsRes, upcomingRes, availRes, portRes, userRes, statusRes] = await Promise.all([
+  const [appsRes, upcomingRes, availRes, portRes, userRes, statusRes, viewsRes] = await Promise.all([
     supabase.from('sessions')
       .select('id, provider_id, model_user_id, date, start_time, status, treatment_id')
       .eq('provider_id', prov.id).eq('status', 'pending')
@@ -318,6 +337,10 @@ export async function getProviderDashboard(
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    // ⚠️ LAST, AND THE DESTRUCTURING ABOVE NAMES IT LAST. Her own rows only:
+    // shop_view_days RLS is select-own-or-admin (0129).
+    supabase.from('shop_view_days')
+      .select('views').eq('provider_id', prov.id).gte('day', sevenDaysAgo),
   ])
 
   type SessRow = { id: string; provider_id: string; model_user_id: string; date: string; start_time: string | null; status: string; treatment_id: string | null }
@@ -393,6 +416,11 @@ export async function getProviderDashboard(
     upcoming: asCards(upcoming),
     openDates,
     portfolioCount: portRes.count ?? 0,
+    // Best effort, and null on failure rather than a misleading zero. The
+    // stat renders as a dash; the dashboard does not come down over a counter.
+    shopViews7d: viewsRes.error
+      ? (console.warn('[dashboard] shop views failed', viewsRes.error.message), null)
+      : ((viewsRes.data ?? []) as { views: number }[]).reduce((n, r) => n + r.views, 0),
     statusPost: sp
       ? {
           id: sp.id,

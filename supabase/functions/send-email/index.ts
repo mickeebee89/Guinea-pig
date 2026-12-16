@@ -283,6 +283,48 @@ function copyFor(
       return { subject: s, heading: s, cta: 'Read it in full', path: '/notifications' }
     }
 
+    // ── The two that 0127 and 0128 started emailing and nobody gave copy to.
+    //    Added 15 Dec 2026, after check-email-type-coverage said so and the
+    //    first real new_shop went out on the default subject. ───────────────
+    //
+    // ⚠⚠ THE CHECK WAS RIGHT AND IT WAS RED FOR FOUR DAYS. 0127 and 0128
+    // added these two to the notify_email trigger without adding them here or
+    // to the reconciler, and the failure was invisible because eslint fails
+    // first in `npm run checks` and had been failing since 12 Dec. Two real
+    // models got "A notification from Cavy" about a stylist opening near them.
+    //
+    // ⚠️ SUBJECT IS THE ROW'S TITLE, like new_availability and for the same
+    // reason: both titles are built in the database as OUR words followed by
+    // the name ('New stylist near you: <name>'), notifications is closed to
+    // direct INSERT (0101), and a subject with no name in it would tell her
+    // nothing about whether this is worth opening.
+    case 'new_shop': {
+      const id = data?.provider_id
+      const subject = title.trim() !== '' ? title.trim() : 'A new stylist near you'
+      // The reason is always 'nearby' for this type — 0127's audience is
+      // distance only, with no favourites leg — but it is READ rather than
+      // assumed, so that adding a second leg later cannot quietly make this
+      // sentence false. Same rule as new_availability.
+      const why = data?.reason === 'nearby'
+        ? 'You’re getting this because this stylist works near you.'
+        : undefined
+      return typeof id === 'string' && id.length > 0
+        ? { subject, heading: subject, cta: 'See their shop', path: `/stylist/${id}`, why }
+        : { subject, heading: subject, cta: 'Find a stylist', path: '/browse', why }
+    }
+
+    // ⚠️ THE CTA IS THE FLOOR, NOT THE POST. There is no per-post route —
+    // checked, not assumed: /salon-floor renders the wall and nothing reads a
+    // post id from the URL. Building /salon-floor/<id> here would 404 in front
+    // of her, which is the fault item 143 records for /stylist/undefined.
+    case 'floor_post': {
+      const subject = title.trim() !== '' ? title.trim() : 'Something new on the Salon Floor'
+      const why = data?.reason === 'nearby'
+        ? 'You’re getting this because this was posted near you.'
+        : undefined
+      return { subject, heading: subject, cta: 'Open the Salon Floor', path: '/salon-floor', why }
+    }
+
     // ── The three that used to fall through. Item 151, 3 Oct 2026. ─────────
     //
     // ⚠️ A HEADING SITS UNDER A FIXED SUBJECT AND ABOVE THE ROW'S BODY, so it

@@ -1,8 +1,8 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
 //
 // Written by scripts/gen-supabase-types.mjs from the live database.
-// TYPES_STAMP: 0129
-// TYPES_FILES_AT_GEN: 0129
+// TYPES_STAMP: 0131
+// TYPES_FILES_AT_GEN: 0131
 //
 // TYPES_STAMP is the migration the DATABASE was at when these were generated,
 // stated by whoever ran it (--applied). TYPES_FILES_AT_GEN is the newest
@@ -2933,6 +2933,10 @@ export type Database = {
       }
       delete_account_data: { Args: { p_user: string }; Returns: Json }
       email_unsubscribe_token: { Args: { p_user_id: string }; Returns: string }
+      emailable_notification_types: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       expire_past_applications: {
         Args: { p_notify?: boolean }
         Returns: {
@@ -3121,6 +3125,10 @@ export type Database = {
           reported_email_hash: string
           total_reports: number
         }[]
+      }
+      retry_failed_emails: {
+        Args: { p_hours?: number; p_limit?: number; p_max_attempts?: number }
+        Returns: number
       }
       revoke_verification: {
         Args: { p_message?: string; p_reason: string; p_user_id: string }

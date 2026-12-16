@@ -200,22 +200,14 @@ export default async function DashboardPage({
    * ⚠️ THE ONE NUMBER THAT BRINGS A STYLIST BACK, and until 0129 she had no
    * way to see it. Vercel knew her shop had been opened; she did not.
    *
-   * Seven days, not all time: "14 this week" is a reason to post times, "14
-   * ever" is a verdict. Best effort — a failed read shows a dash rather than
-   * taking the dashboard down, and RLS means this returns her own rows only.
+   * ⚠⚠ THE READ MOVED TO getProviderDashboard ON 15 DEC AND MUST NOT COME
+   * BACK HERE. Written inline, it called `Date.now()` in a component body,
+   * which react-hooks/purity refuses — and the `site` workflow went red for
+   * three days before anyone read the failure. See the field's note in
+   * queries/dashboard.ts.
    */
-  let shopViews7d: number | null = null
-  const providerIdForViews =
-    isProvider && data && 'providerId' in data ? (data.providerId as string | null) : null
-  if (providerIdForViews) {
-    const { data: vrows, error: verr } = await supabase
-      .from('shop_view_days')
-      .select('views')
-      .eq('provider_id', providerIdForViews)
-      .gte('day', new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10))
-    if (verr) console.warn('[dashboard] shop views failed', verr.message)
-    else shopViews7d = ((vrows ?? []) as { views: number }[]).reduce((n, r) => n + r.views, 0)
-  }
+  const shopViews7d =
+    isProvider && data && 'shopViews7d' in data ? data.shopViews7d : null
 
   // ⚠⚠ THE MODEL DEMAND PANEL STOOD HERE FROM 23 Nov 2026 TO 24 Nov 2026,
   // and what replaced it is /models (0113) -- a real list of people a stylist

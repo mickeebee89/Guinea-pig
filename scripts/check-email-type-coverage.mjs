@@ -6,6 +6,8 @@
  *
  *   1. notify_email's WHEN clause        is an email ATTEMPTED
  *   2. run_email_reconcile's allowlist   is a missing one NOTICED
+ *      (since 0131 it reads list 1 instead of restating it, so axis 2 is
+ *      satisfied by construction — see the note at axis 2 below)
  *   3. copyFor() in send-email           what the member SEES
  *   4. every type anything WRITES        was this ever decided at all?
  *
@@ -120,9 +122,32 @@ const triggerTypes = new Set([...whenBlock[1].matchAll(/'([a-z_]+)'/g)].map(m =>
 const rec = newestMatching(/create or replace function public\.run_email_reconcile\b/)
 if (!rec) fail('no migration defines run_email_reconcile. The check cannot run, which is not a pass.')
 const recBody = rec.body.slice(rec.body.search(/create or replace function public\.run_email_reconcile\b/))
+
+// ⚠️⚠️ 0131 REMOVED THIS LIST RATHER THAN EXTENDING IT, so axis 2 now has two
+// legal shapes and the delegating one is the better of them.
+//
+// The reconciler used to restate the trigger's types. It had drifted twice:
+// admin_suspension (item 135) and then new_shop + floor_post, each within
+// hours of the trigger changing. 0131 made it call
+// emailable_notification_types(), which parses the trigger's own WHEN clause
+// at run time — so the two CANNOT disagree, which is strictly stronger than
+// this check noticing afterwards that they do.
+//
+// ⚠️ DELEGATION IS ACCEPTED ONLY WHEN IT IS VISIBLE IN THE BODY. A reconciler
+// that neither lists types nor calls the reader is a shape nobody has
+// checked, and it still fails. "I could not find the list" must never be a
+// pass — that is the failure mode this whole script was written against.
+const delegates = /emailable_notification_types\s*\(/.test(recBody)
 const inList = recBody.match(/n\.type\s+in\s*\(([\s\S]*?)\)/i)
-if (!inList) fail(`found run_email_reconcile in ${rec.file} but not its type list. Shape changed — read it before trusting this.`)
-const reconcilerTypes = new Set([...inList[1].matchAll(/'([a-z_]+)'/g)].map(m => m[1]))
+if (!delegates && !inList) {
+  fail(`found run_email_reconcile in ${rec.file} but neither a type list nor a call to emailable_notification_types(). Shape changed — read it before trusting this.`)
+}
+// When it delegates, the trigger IS the list, so axis 2 can only agree. The
+// comparison below is kept meaningful by giving it the trigger's own set
+// rather than an empty one, which would report every type as un-reconciled.
+const reconcilerTypes = delegates
+  ? triggerTypes
+  : new Set([...inList[1].matchAll(/'([a-z_]+)'/g)].map(m => m[1]))
 
 // ── 3. copyFor's cases ─────────────────────────────────────────────────────
 const ts = stripTs(readFileSync(SEND_EMAIL, 'utf8'))
